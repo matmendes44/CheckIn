@@ -19,12 +19,8 @@ struct CheckInApp: App {
     
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            DebugView()   // TEMP: swap back to ContentView() before merging
                 .task {await AppServices.shared.restoreSession() }
         }
     }
-}
-
-#Preview {
-    CheckInApp()
 }

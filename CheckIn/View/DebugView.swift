@@ -1,0 +1,78 @@
+//
+//  DebugView.swift
+//  CheckIn
+//
+//  Temporary screen for the Firebase services while the
+//  database is built. Remove before merging with main.
+//
+
+import SwiftUI
+
+struct DebugView: View {
+    private let services = AppServices.shared
+    
+    @State private var name = ""
+    @State private var email = ""
+    @State private var password = ""
+    @State private var role: UserRole = .student
+    @State private var errorMessage: String?
+    
+    var body: some View {
+        
+        if services.isRestoring{
+            ProgressView()
+        } else if let user = services.currentUser {
+            
+            VStack {
+                Text("Signed in as \(user.name) (\(user.role.rawValue))")
+                Text(user.id).font(.caption).foregroundStyle(.secondary)
+                Button("Sign out") { run { try services.signOut() } }
+            }
+            
+        } else {
+            Form {
+                Section("Account") {
+                    
+                    TextField("Name (sign up only)", text: $name)
+                    TextField("Email", text: $email)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.emailAddress)
+                    SecureField("Password (6+ characters)", text: $password)
+                    Picker("Role (sign up only)", selection: $role) {
+                        Text("Student").tag(UserRole.student)
+                        Text("Professor").tag(UserRole.professor)
+                    }
+                }
+                
+                Section {
+                    
+                    Button("Sign Up") {
+                        run {try await services.signUp(name: name, email: email, password: password, role: role)}
+                    }
+                    
+                    Button("Sign In") {
+                        run {try await services.signIn(email: email, password: password)}
+                    }
+                    
+                    if let errorMessage {
+                        Section{
+                            Text(errorMessage).foregroundStyle(Color.red)
+                        }
+                    }
+                    
+                }
+            }
+        }
+        
+    }
+    
+    
+    // Runs a service call and shows any errors instead of crashing.
+    private func run(_ action: @escaping @MainActor () async throws -> Void) {
+        errorMessage = nil
+        Task {
+            do { try await action() }
+            catch { errorMessage = error.localizedDescription }
+        }
+    }
+}

@@ -22,6 +22,10 @@ final class AppServices {
     func signIn(email: String, password: String) async throws {
         currentUser = try await auth.signIn(email: email, password: password)
     }
+    
+    func signUp(name: String, email: String, password: String, role: UserRole) async throws {
+        currentUser = try await auth.signUp(name: name, email: email, password: password, role: role)
+    }
 
     func signOut() throws {
         try auth.signOut()
