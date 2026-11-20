@@ -16,10 +16,15 @@ struct CheckInApp: App {
         FirebaseApp.configure()
     }
     
+    
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .task {await AppServices.shared.restoreSession() }
         }
     }
+}
+
+#Preview {
+    CheckInApp()
 }
