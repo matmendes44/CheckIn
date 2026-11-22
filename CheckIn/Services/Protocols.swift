@@ -31,12 +31,15 @@ protocol FeedbackService {
     func toggleUpvote(feedbackID: String) async throws
     func reply (feedbackID: String, text: String) async throws      //professors reply
     func setStatus(feedbackID: String, status: FeedbackStatus) async throws
+    func delete(feedbackID: String) async throws  //for professors only
 }
 
 //Handles the check in pop up and tracks class rating over time into data points (RatingTrendPoint)
 protocol CheckInService {
-    func submit(courseID: String, checkIn: CheckIn) async throws
-    func trend(for courseID: String) async throws -> [RatingTrendPoint]
+    func create(courseID: String) async throws -> CheckIn                          // professor
+    func pendingCheckIn(for courseID: String) async throws -> CheckIn?             // student opens the course to see pop up
+    func respond(courseID: String, checkInID: String, rating: Int) async throws    // student submits stars
+    func trend(for courseID: String) async throws -> [RatingTrendPoint]            // professor: one point per check-in
 }
 
 //Moderation service that protects against inappropriate feedback

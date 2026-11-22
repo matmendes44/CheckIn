@@ -8,7 +8,7 @@ final class AppServices {
     let auth: AuthService = FirebaseAuthService()
     //let courses: CourseService = FirebaseCourseService()
     //let feedback: FeedbackService = FirebaseFeedbackService()
-    //let checkIns: CheckInService = FirebaseCheckInService()
+    let checkIns: CheckInService = FirebaseCheckInService()
     //let moderation: ModerationService = LocalModerationService()
 
     private(set) var currentUser: User?
