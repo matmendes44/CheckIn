@@ -6,7 +6,7 @@ final class AppServices {
     static let shared = AppServices()   // first accessed after FirebaseApp.configure(), so this is safe
 
     let auth: AuthService = FirebaseAuthService()
-    //let courses: CourseService = FirebaseCourseService()
+    let courses: CourseService = FirebaseCourseService()
     //let feedback: FeedbackService = FirebaseFeedbackService()
     let checkIns: CheckInService = FirebaseCheckInService()
     //let moderation: ModerationService = LocalModerationService()

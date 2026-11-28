@@ -16,6 +16,8 @@ struct DebugView: View {
     @State private var password = ""
     @State private var role: UserRole = .student
     @State private var errorMessage: String?
+    @State private var courseName = ""
+    @State private var lastResult: String?
     
     var body: some View {
         
@@ -27,6 +29,19 @@ struct DebugView: View {
                 Text("Signed in as \(user.name) (\(user.role.rawValue))")
                 Text(user.id).font(.caption).foregroundStyle(.secondary)
                 Button("Sign out") { run { try services.signOut() } }
+                
+                if user.role == .professor {
+                    TextField("Course name", text: $courseName)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Create course") {
+                        run {
+                            let course = try await services.courses.createCourse(name: courseName)
+                            lastResult = "Created \(course.name), code \(course.joinCode)"
+                        }
+                    }
+                }
+                if let lastResult { Text(lastResult) }
+                if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
             }
             
         } else {
