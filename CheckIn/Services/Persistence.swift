@@ -254,7 +254,7 @@ final class AppEnvironment: ObservableObject, SessionProvider {
     // Replace with your real university values and backend.
     let auth: AuthService = UniversitySSOAuthService(
         authorizeURL: URL(string: "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize")!,
-        clientID: "YOUR_CLIENT_ID",
+        clientID: "YOUR_CLIENT_ID", //would be the client id of the app registered in azure ad
         callbackScheme: "checkin",
         backend: PlaceholderIdentityBackend())
 

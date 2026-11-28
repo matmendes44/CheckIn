@@ -80,7 +80,7 @@ struct LoginPage: View {
     }
 }
 
-// MARK: - Professor home
+// Professor home
 
 @MainActor
 final class ProfessorHomeViewModel: ObservableObject {
