@@ -14,7 +14,7 @@ struct CheckInApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .environmentObject(env)
+                .environmentObject(AppEnvironment())
         }
     }
 }

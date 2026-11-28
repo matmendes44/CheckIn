@@ -22,7 +22,7 @@ struct LoginPage: View {
                 .frame(width: 350, height: 550)
 
             VStack(spacing: 20) {
-                Text("Welcome!").font(.title).foregroundStyle(Color.accent)
+                Text("Welcome!").font(.title).foregroundStyle(Color.accentColor)
                 Text("Sign in with your university account.\nProfessors and students use the same button.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
@@ -70,7 +70,7 @@ struct LoginPage: View {
                 try await webAuth.authenticate(using: url, callbackURLScheme: scheme)
             }
             if let mock {
-                try await env.signIn(using: MockAuthService(asProfessor: mock), authenticate: authenticate)
+                try await env.signIn(using: MockAuthServices(asProfessor: mock) as AuthServices, authenticate: authenticate)
             } else {
                 try await env.signIn(using: env.auth, authenticate: authenticate)
             }
@@ -138,7 +138,9 @@ struct ProfessorHomeView: View {
                 List {
                     Section {
                         ForEach(model.courses) { course in
-                            CourseCodeRow(course: course)
+                            NavigationLink(value: course.id) {
+                                CourseCodeRow(course: course)
+                            }
                         }
                     } header: {
                         Text("Courses you teach").foregroundStyle(.white)

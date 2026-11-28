@@ -82,7 +82,7 @@ struct LocalModerationService: ModerationService {
     func validate(_ text: String) -> ModerationResult {
         let lower = text.lowercased()
         if blocked.contains(where: lower.contains) {
-            return .rejected(reason: "Please keep feedback respectful and constructive.")
+            return .flagged(reason: "Please keep feedback respectful and constructive.")
         }
         return .approved
     }
@@ -193,7 +193,7 @@ final class LocalFeedbackService: FeedbackService {
 
     // helpers
     private func check(_ text: String) throws {
-        if case .rejected(let reason) = moderation.validate(text) {
+        if case .flagged(let reason) = moderation.validate(text) {
             throw ServiceError.rejected(reason)
         }
     }
@@ -252,7 +252,7 @@ final class AppEnvironment: ObservableObject, SessionProvider {
     let moderation: ModerationService
 
     // Replace with your real university values and backend.
-    let auth: AuthService = UniversitySSOAuthService(
+    let auth: AuthServices = UniversitySSOAuthService(
         authorizeURL: URL(string: "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize")!,
         clientID: "YOUR_CLIENT_ID",
         callbackScheme: "checkin",
@@ -273,7 +273,7 @@ final class AppEnvironment: ObservableObject, SessionProvider {
 
     func signIn(_ user: User) { currentUser = user; sessionBox.currentUser = user }
 
-    func signIn(using auth: AuthService, authenticate: WebAuthenticate) async throws {
+    func signIn(using auth: AuthServices, authenticate: WebAuthenticate) async throws {
         signIn(try await auth.signIn(authenticate: authenticate))
     }
     func signOut() { currentUser = nil; sessionBox.currentUser = nil }

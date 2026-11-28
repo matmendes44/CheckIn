@@ -52,7 +52,7 @@ enum UserFactory {
 
 typealias WebAuthenticate = (_ url: URL, _ callbackScheme: String) async throws -> URL
 
-protocol AuthService {
+protocol AuthServices {
     func signIn(authenticate: WebAuthenticate) async throws -> User
 }
 
@@ -71,7 +71,7 @@ enum AuthError: LocalizedError {
     }
 }
 
-struct UniversitySSOAuthService: AuthService {
+struct UniversitySSOAuthService: AuthServices {
     let authorizeURL: URL          // e.g. https://sso.towsonuniversity.edu/authorize
     let clientID: String
     let callbackScheme: String     // e.g. "checkin" (register under URL Types)
@@ -96,7 +96,7 @@ struct UniversitySSOAuthService: AuthService {
 }
 
 /// test/mocks
-struct MockAuthService: AuthService {
+struct MockAuthServices: AuthServices {
     let asProfessor: Bool
     func signIn(authenticate: WebAuthenticate) async throws -> User {
         UserFactory.user(from: IdentityClaims(

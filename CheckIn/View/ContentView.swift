@@ -9,11 +9,16 @@
 import SwiftUI
 import Foundation
 import AuthenticationServices
-
+extension Color {
+    static let grad = Color(red: 0.2, green: 0.1, blue: 0.5) // Replace with your RGB/hex values
+}
 struct AppBackground: View {
     var body: some View {
-        LinearGradient(colors: [.accentColor, .grad],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(
+               colors: [.accentColor, .grad],
+               startPoint: .topLeading,
+               endPoint: .bottomTrailing
+           )
             .ignoresSafeArea()
     }
 }
@@ -49,8 +54,12 @@ struct ContentView: View {
             }
         
             .navigationDestination(for: Course.ID.self) { courseID in
-                // needed: feedback list / check-in for this course
-                Text("Course \(courseID)")
+                if let course = env.courseStore.courses.first(where: { $0.id == courseID }),
+                   let user = env.currentUser {
+                    CourseDetailView(courseID: course.id, courseName: course.name,
+                                     professorName: course.professorName, user: user,
+                                     feedback: env.feedback, checkIns: env.checkIns)
+                }
             }
         }
     
