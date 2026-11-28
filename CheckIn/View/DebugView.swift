@@ -18,6 +18,8 @@ struct DebugView: View {
     @State private var errorMessage: String?
     @State private var courseName = ""
     @State private var lastResult: String?
+    @State private var joinCode = ""
+    @State private var myCourses: [Course] = []
     
     var body: some View {
         
@@ -28,7 +30,13 @@ struct DebugView: View {
             VStack {
                 Text("Signed in as \(user.name) (\(user.role.rawValue))")
                 Text(user.id).font(.caption).foregroundStyle(.secondary)
-                Button("Sign out") { run { try services.signOut() } }
+                Button("Sign out") {
+                    run {
+                        try services.signOut()
+                        myCourses = []
+                        lastResult = nil
+                    }
+                }
                 
                 if user.role == .professor {
                     TextField("Course name", text: $courseName)
@@ -40,6 +48,26 @@ struct DebugView: View {
                         }
                     }
                 }
+                
+                if user.role == .student {
+                    TextField("Join code", text: $joinCode)
+                        .textFieldStyle(.roundedBorder)
+                        .textInputAutocapitalization(.characters)
+                    Button("Join course") {
+                        run {
+                            let course = try await services.courses.joinCourse(code: joinCode)
+                            lastResult = "Joined \(course.name)"
+                        }
+                    }
+                }
+
+                Button("Load my courses") {
+                    run { myCourses = try await services.courses.courses(for: user) }
+                }
+                ForEach(myCourses) { course in
+                    Text("\(course.name) · \(course.joinCode)")
+                }
+                
                 if let lastResult { Text(lastResult) }
                 if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
             }

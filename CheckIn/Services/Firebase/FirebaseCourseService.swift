@@ -49,15 +49,58 @@ final class FirebaseCourseService: CourseService {
     
     //Joining a course
     func joinCourse(code: String) async throws -> Course {
-        throw ServiceError.notImplemented
+        guard let uid = Auth.auth().currentUser?.uid else { throw ServiceError.notSignedIn }
+
+        let normalized = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard normalized.count == 6 else { throw ServiceError.invalidInput("Join Codes are 6 characters.") }
+
+        // The course lookup this code belongs to.
+        let codeSnap = try await db.collection("joinCodes").document(normalized).getDocument()
+        guard let courseID = codeSnap.data()?["courseId"] as? String else {
+            throw ServiceError.invalidInput("No course found with that code.")
+        }
+
+        // Enrollment. Unless already enrolled
+        let courseRef = db.collection("courses").document(courseID)
+        let memberRef = courseRef.collection("members").document(uid)
+        if try await !memberRef.getDocument().exists {
+            try await memberRef.setData([
+                "uid": uid,
+                "joinCode": normalized,               // Firebase rules check this against the course's code
+                "joinedAt": FieldValue.serverTimestamp()
+            ])
+        }
+
+        // Now that we're a member, the rules let us read the course.
+        return try await courseRef.getDocument().data(as: Course.self)
     }
     
-    //
+    //Listing courses a user has
     func courses(for user: User) async throws -> [Course] {
-        throw ServiceError.notImplemented
+        switch user.role {
+        case .professor:
+            let snap = try await db.collection("courses")
+                .whereField("professorID", isEqualTo: user.id)
+                .getDocuments()
+            return try snap.documents.map { try $0.data(as: Course.self) }.sorted { $0.name < $1.name }
+
+        case .student:
+            // Every members/{uid} doc for this student, across all courses.
+            let memberships = try await db.collectionGroup("members")
+                .whereField("uid", isEqualTo: user.id)
+                .getDocuments()
+
+            var result: [Course] = []
+            for doc in memberships.documents {
+                // members/{uid} → parent collection "members" → parent doc courses/{courseId}
+                guard let courseRef = doc.reference.parent.parent else { continue }
+                result.append(try await courseRef.getDocument().data(as: Course.self))
+            }
+            return result.sorted { $0.name < $1.name }
+        }
     }
     
-    // Makes the codes easy to read.
+    // Makes the join codes easy to read.
     private static let codeAlphabet = Array("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
     
     // Join Code Creation
