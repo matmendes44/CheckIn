@@ -19,7 +19,9 @@ final class FirebaseCourseService: CourseService {
         guard let uid = Auth.auth().currentUser?.uid else {throw ServiceError.notSignedIn}
         
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {throw ServiceError.invalidInput("Name can't be empty")}
+        // Copy the professor's name onto the course so students see it without reading users/{uid}.
+        let profile = try await db.collection("users").document(uid).getDocument()
+        let professorName = profile.data()?["name"] as? String ?? ""
         
         //Auto Generated ID
         let courseRef = db.collection("courses").document()
@@ -27,7 +29,7 @@ final class FirebaseCourseService: CourseService {
         
         for _ in 0..<5 {
             let code = Self.makeJoinCode()
-            let course = Course(id: courseRef.documentID, name: trimmed, joinCode: code, professorID: uid)
+            let course = Course(id: courseRef.documentID, name: trimmed, joinCode: code, professorID: uid, professorName: professorName)
             let codeRef = db.collection("joinCodes").document(code)
             
             let created = try await db.runTransaction { transaction, errorPointer -> Any? in

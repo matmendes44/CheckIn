@@ -25,7 +25,5 @@ final class FirebaseCheckInService: CheckInService {
         throw ServiceError.notImplemented
     }
 
-    func trend(for courseID: String) async throws -> [RatingTrendPoint] {
-        throw ServiceError.notImplemented
-    }
+    func trend(for courseID: String) async throws -> [RatingTrendPoint] {[]}
 }

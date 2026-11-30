@@ -10,17 +10,20 @@ import FirebaseCore
 
 @main
 struct CheckInApp: App {
-    
+    @StateObject private var env: AppEnvironment
+
     init() {
-        //Reads GoogleServices-info and must run before any firebase call
+        // Reads GoogleService-Info.plist. Must run before any Firebase call,
+        // and AppEnvironment's services call Firestore.firestore(), so configure first.
         FirebaseApp.configure()
+        _env = StateObject(wrappedValue: AppEnvironment())
     }
-    
-    
+
     var body: some Scene {
         WindowGroup {
-            DebugView()   // TEMP: swap back to ContentView() before merging
-                .task {await AppServices.shared.restoreSession() }
+            ContentView()
+                .environmentObject(env)          // the same env, fixing main's double-instance bug
+                .task { await env.restoreSession() }
         }
     }
 }
