@@ -51,14 +51,21 @@ struct Feedback: Identifiable, Codable {
     let createdAt: Date
 }
 
-///The quick how was class summary pop up
+/// Created by the professor; every student in the course is prompted to rate it.
 struct CheckIn: Identifiable, Codable {
     let id: String
     let courseID: String
-    let rating: Int     //I was thinking 1..5 but we could do other options
-    let date: Date
+    let createdAt: Date
 }
 
+/// A student's anonymous answer to a CheckIn. No user ID, for anonymity.
+struct CheckInResponse: Identifiable, Codable {
+    let id: String
+    let courseID: String
+    let checkInID: String
+    let rating: Int        // 1...5
+    let submittedAt: Date
+}
 
 struct CategorySummary { let category: FeedbackCategory; let items: [Feedback]}
 

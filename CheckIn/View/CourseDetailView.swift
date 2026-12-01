@@ -16,28 +16,33 @@ final class CourseDetailViewModel: ObservableObject {
     @Published var trend: [RatingTrendPoint] = []
     @Published var errorMessage: String?
     @Published var checkedIn = false
-
+    @Published var pending: CheckIn?
+    
     let courseID: String
     let user: User
     private let feedbackService: FeedbackService
     private let checkInService: CheckInService
-
+    
     init(courseID: String, user: User, feedback: FeedbackService, checkIns: CheckInService) {
         self.courseID = courseID
         self.user = user
         self.feedbackService = feedback
         self.checkInService = checkIns
     }
-
+    
     func load() async {
         do {
             feedback = try await feedbackService.feedback(for: courseID)   // sorted by upvotes
-            trend = try await checkInService.trend(for: courseID)
+            if user.role == .professor {
+                trend = try await checkInService.trend(for: courseID)
+            } else {
+                pending = try await checkInService.pendingCheckIn(for: courseID)
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
     }
-
+    
     @discardableResult
     func submitFeedback(category: FeedbackCategory, comment: String) async -> Bool {
         errorMessage = nil
@@ -50,44 +55,58 @@ final class CourseDetailViewModel: ObservableObject {
             return false
         }
     }
-
+    
     func toggleUpvote(_ id: String) async {
         do { try await feedbackService.toggleUpvote(feedbackID: id); await load() }
         catch { errorMessage = error.localizedDescription }
     }
-
+    
     @discardableResult
     func reply(to id: String, text: String) async -> Bool {
         errorMessage = nil
         do { try await feedbackService.reply(feedbackID: id, text: text); await load(); return true }
         catch { errorMessage = error.localizedDescription; return false }
     }
-
+    
     func setStatus(_ id: String, _ status: FeedbackStatus) async {
         do { try await feedbackService.setStatus(feedbackID: id, status: status); await load() }
         catch { errorMessage = error.localizedDescription }
     }
-
+    
     func checkIn(rating: Int) async {
-        let checkIn = CheckIn(id: UUID().uuidString, courseID: courseID, rating: rating, date: Date())
+        guard let pending else { return }
         do {
-            try await checkInService.submit(courseID: courseID, checkIn: checkIn)
-            checkedIn = true
-            await load()
-        } catch { errorMessage = error.localizedDescription }
+            try await checkInService.respond(courseID: courseID, checkInID: pending.id, rating: rating)
+            self.pending = nil
+            checkedIn = true            // card switches to "Thanks for checking in!"
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+    
+    @discardableResult
+    func sendCheckIn() async -> Bool {
+        do {
+            _ = try await checkInService.create(courseID: courseID)
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
     }
 }
-
 //  Page Load
 
 struct CourseDetailView: View {
     @StateObject private var model: CourseDetailViewModel
     let courseName: String
     let professorName: String
-
+    
     @State private var showSubmit = false
     @State private var replyTarget: Feedback?
-
+    @State private var isSending = false
+    @State private var showSent = false
+    
     init(courseID: String, courseName: String, professorName: String,
          user: User, feedback: FeedbackService, checkIns: CheckInService) {
         self.courseName = courseName
@@ -95,24 +114,24 @@ struct CourseDetailView: View {
         _model = StateObject(wrappedValue: CourseDetailViewModel(
             courseID: courseID, user: user, feedback: feedback, checkIns: checkIns))
     }
-
+    
     private var isProfessor: Bool { model.user.role == .professor }
-
+    
     var body: some View {
         ZStack {
             AppBackground()
             List {
-                if !isProfessor {
+                if !isProfessor && (model.pending != nil || model.checkedIn) {
                     Section { CheckInCard(model: model) }
                 }
-
+                
                 if !model.trend.isEmpty {
                     Section("Class rating over time") {
                         Chart {
                             ForEach(model.trend, id: \.date) { point in
-                                LineMark(x: .value("Day", point.date, unit: .day),
+                                LineMark(x: .value("Check-in", point.date),
                                          y: .value("Average", point.average))
-                                PointMark(x: .value("Day", point.date, unit: .day),
+                                PointMark(x: .value("Check-in", point.date),
                                           y: .value("Average", point.average))
                             }
                         }
@@ -121,12 +140,12 @@ struct CourseDetailView: View {
                         .padding(.vertical, 4)
                     }
                 }
-
+                
                 Section {
                     if model.feedback.isEmpty {
                         Text(isProfessor ? "No comments yet."
-                                         : "No comments yet. Be the first to share something, anonymously.")
-                            .foregroundStyle(.secondary)
+                             : "No comments yet. Be the first to share something, anonymously.")
+                        .foregroundStyle(.secondary)
                     }
                     ForEach(model.feedback, id: \.id) { item in
                         FeedbackRow(
@@ -146,7 +165,21 @@ struct CourseDetailView: View {
         }
         .navigationTitle(courseName)
         .toolbar {
-            if !isProfessor {
+            if isProfessor {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        Task {
+                            isSending = true
+                            if await model.sendCheckIn() { showSent = true }
+                            isSending = false
+                        }
+                    } label: {
+                        Image(systemName: "bell.badge").foregroundStyle(.white)
+                    }
+                    .disabled(isSending)
+                    .accessibilityLabel("Send check-in")
+                }
+            } else {
                 ToolbarItem(placement: .primaryAction) {
                     Button { showSubmit = true } label: {
                         Image(systemName: "square.and.pencil").foregroundStyle(.white)
@@ -164,13 +197,18 @@ struct CourseDetailView: View {
                 ReplySheet(model: model, feedback: target)
             }
         }
-        .task { await model.load() }
-        .alert("Something went wrong",
-               isPresented: Binding(
-                    get: { model.errorMessage != nil && !showSubmit && replyTarget == nil },
-                    set: { if !$0 { model.errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(model.errorMessage ?? "") }
+                                    .task { await model.load() }
+                                    .alert("Something went wrong",
+                                           isPresented: Binding(
+                                            get: { model.errorMessage != nil && !showSubmit && replyTarget == nil },
+                                            set: { if !$0 { model.errorMessage = nil } })) {
+                                                Button("OK", role: .cancel) {}
+                                            } message: { Text(model.errorMessage ?? "") }
+            .alert("Check-in sent", isPresented: $showSent) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Students will be asked to rate today's class the next time they open this course.")
+            }
     }
 }
 
@@ -183,7 +221,7 @@ struct FeedbackRow: View {
     var onUpvote: () -> Void
     var onReply: () -> Void
     var onStatus: (FeedbackStatus) -> Void
-
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -205,9 +243,9 @@ struct FeedbackRow: View {
                     Text(label(feedback.status)).font(.caption).foregroundStyle(.secondary)
                 }
             }
-
+            
             Text(feedback.comment)
-
+            
             HStack {
                 Text("Anonymous student • " + feedback.createdAt.formatted(date: .abbreviated, time: .omitted))
                     .font(.caption).foregroundStyle(.secondary)
@@ -218,7 +256,7 @@ struct FeedbackRow: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Upvote, \(feedback.upvoteCount) so far")
             }
-
+            
             if let reply = feedback.professorReply, !reply.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(professorName.isEmpty ? "Professor" : professorName)
@@ -229,7 +267,7 @@ struct FeedbackRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.1)))
             }
-
+            
             if isProfessor {
                 Button(feedback.professorReply == nil ? "Reply" : "Edit reply", action: onReply)
                     .buttonStyle(.borderless)
@@ -243,7 +281,7 @@ struct FeedbackRow: View {
 struct CheckInCard: View {
     @ObservedObject var model: CourseDetailViewModel
     @State private var rating = 0
-
+    
     var body: some View {
         VStack(spacing: 10) {
             if model.checkedIn {
@@ -276,7 +314,7 @@ struct SubmitFeedbackSheet: View {
     @State private var category: FeedbackCategory = FeedbackCategory.allCases.first!
     @State private var comment = ""
     @State private var isWorking = false
-
+    
     var body: some View {
         NavigationStack {
             Form {
@@ -322,13 +360,13 @@ struct ReplySheet: View {
     let feedback: Feedback
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
-
+    
     init(model: CourseDetailViewModel, feedback: Feedback) {
         self.model = model
         self.feedback = feedback
         _text = State(initialValue: feedback.professorReply ?? "")
     }
-
+    
     var body: some View {
         NavigationStack {
             Form {
@@ -354,3 +392,4 @@ struct ReplySheet: View {
         }
     }
 }
+

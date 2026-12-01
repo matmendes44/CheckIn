@@ -29,20 +29,20 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
+            
             ZStack {
                 AppBackground()
-
-                switch env.currentUser?.role {
-                case .none:
+                if env.isRestoring {
+                    ProgressView().tint(.white).controlSize(.large)
+                } else if let user = env.currentUser {
+                    switch user.role {
+                    case .professor:
+                        ProfessorHomeView(service: env.courses, user: user).id(user.id)
+                    case .student:
+                        StudentHomeView(service: env.courses, user: user).id(user.id)
+                    }
+                } else {
                     ScrollView { LoginPage() }
-
-                case .some(.professor):
-                    ProfessorHomeView(service: env.courses, user: env.currentUser!)
-                        .id(env.currentUser!.id)
-
-                default:
-                    StudentHomeView(service: env.courses, user: env.currentUser!)
-                        .id(env.currentUser!.id)
                 }
             }
             .toolbar {
@@ -52,24 +52,17 @@ struct ContentView: View {
                         .foregroundStyle(.white)
                 }
             }
-        
-            .navigationDestination(for: Course.ID.self) { courseID in
-                if let course = env.courseStore.courses.first(where: { $0.id == courseID }),
-                   let user = env.currentUser {
+            .navigationDestination(for: Course.self) { course in
+                if let user = env.currentUser {
                     CourseDetailView(courseID: course.id, courseName: course.name,
                                      professorName: course.professorName, user: user,
                                      feedback: env.feedback, checkIns: env.checkIns)
                 }
             }
         }
-    
+        
         .onChange(of: env.currentUser?.id) { _, _ in
             path = NavigationPath()
         }
     }
-}
-
-#Preview {
-    ContentView()
-        .environmentObject(AppEnvironment())
 }

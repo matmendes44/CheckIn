@@ -10,70 +10,108 @@ import AppKit
 
 // Login (one university SSO button for everyone)
 
+// Login (email/password: sign in or create an account)
+
 struct LoginPage: View {
     @EnvironmentObject var env: AppEnvironment
-    @Environment(\.webAuthenticationSession) private var webAuth
+
+    private enum Mode: String, CaseIterable {
+        case signIn = "Sign In"
+        case signUp = "Sign Up"
+    }
+
+    @State private var mode: Mode = .signIn
+    @State private var name = ""
+    @State private var email = ""
+    @State private var password = ""
+    @State private var role: UserRole = .student
     @State private var errorMessage: String?
     @State private var isWorking = false
+
+    private var trimmedEmail: String { email.trimmingCharacters(in: .whitespaces) }
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
+
+    private var canSubmit: Bool {
+        let basics = !trimmedEmail.isEmpty && password.count >= 6   // Firebase's minimum
+        return mode == .signIn ? basics : basics && !trimmedName.isEmpty
+    }
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 25).fill(.white)
                 .frame(width: 350, height: 550)
 
-            VStack(spacing: 20) {
+            VStack(spacing: 16) {
                 Text("Welcome!").font(.title).foregroundStyle(Color.accentColor)
-                Text("Sign in with your university account.\nProfessors and students use the same button.")
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-                Spacer()
+
+                Picker("Mode", selection: $mode) {
+                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+
+                if mode == .signUp {
+                    TextField("Full name", text: $name)
+                        .textContentType(.name)
+
+                    Picker("I am a", selection: $role) {
+                        Text("Student").tag(UserRole.student)
+                        Text("Professor").tag(UserRole.professor)
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                TextField("Email", text: $email)
+                    .textContentType(.emailAddress)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+
+                SecureField("Password (6+ characters)", text: $password)
+                    .textContentType(mode == .signIn ? .password : .newPassword)
 
                 Button {
-                    Task { await signIn() }
+                    Task { await submit() }
                 } label: {
-                    Label("Sign in with University SSO", systemImage: "building.columns")
-                        .frame(maxWidth: .infinity, minHeight: 50)
+                    Group {
+                        if isWorking { ProgressView() } else { Text(mode.rawValue) }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 50)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(isWorking)
-
-                #if DEBUG
-                Divider()
-                Text("Debug only").font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Button("Mock professor") { Task { await signIn(mock: true) } }
-                    Button("Mock student") { Task { await signIn(mock: false) } }
-                }
-                .buttonStyle(.bordered)
-                #endif
+                .disabled(!canSubmit || isWorking)
 
                 if let errorMessage {
                     Text(errorMessage).font(.footnote).foregroundStyle(.red)
                         .multilineTextAlignment(.center)
                 }
 
-                Text("Students stay anonymous in CheckIn. Your name and email are never stored or shown.")
+                Spacer()
+
+                Text("Feedback you post is anonymous. Professors never see who wrote it.")
                     .font(.caption2).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
+            .textFieldStyle(.roundedBorder)
             .padding(30)
             .frame(width: 350, height: 550)
         }
         .padding(.top, 20)
+        .onChange(of: mode) { _, _ in errorMessage = nil }
     }
 
-    private func signIn(mock: Bool? = nil) async {
+    private func submit() async {
         isWorking = true
+        errorMessage = nil
         defer { isWorking = false }
         do {
-            let authenticate: WebAuthenticate = { url, scheme in
-                try await webAuth.authenticate(using: url, callbackURLScheme: scheme)
+            switch mode {
+            case .signIn:
+                try await env.signIn(email: trimmedEmail, password: password)
+            case .signUp:
+                try await env.signUp(name: trimmedName, email: trimmedEmail,
+                                     password: password, role: role)
             }
-            if let mock {
-                try await env.signIn(using: MockAuthServices(asProfessor: mock) as AuthServices, authenticate: authenticate)
-            } else {
-                try await env.signIn(using: env.auth, authenticate: authenticate)
-            }
+            // No navigation needed: env.currentUser changes and ContentView switches screens.
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -138,7 +176,7 @@ struct ProfessorHomeView: View {
                 List {
                     Section {
                         ForEach(model.courses) { course in
-                            NavigationLink(value: course.id) {
+                            NavigationLink(value: course) {
                                 CourseCodeRow(course: course)
                             }
                         }

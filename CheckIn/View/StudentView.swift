@@ -25,7 +25,7 @@ struct StudentHomeView: View {
                 List {
                     Section {
                         ForEach(model.courses) { course in
-                            NavigationLink(value: course.id) {
+                            NavigationLink(value: course) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(course.name).font(.headline)
                                     if !course.professorName.isEmpty {
