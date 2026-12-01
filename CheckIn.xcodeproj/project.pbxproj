@@ -9,10 +9,12 @@
 /* Begin PBXBuildFile section */
 		C59A34EF30A398910088A644 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = C59A34EE30A398910088A644 /* FirebaseAuth */; };
 		C59A34F130A398910088A644 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = C59A34F030A398910088A644 /* FirebaseFirestore */; };
+		C5B168A730BF49CD003EA8BA /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = C5B168A630BF49CD003EA8BA /* README.md */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		C5525796308BA7F10058B183 /* CheckIn.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CheckIn.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C5B168A630BF49CD003EA8BA /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -39,6 +41,7 @@
 		C552578D308BA7F10058B183 = {
 			isa = PBXGroup;
 			children = (
+				C5B168A630BF49CD003EA8BA /* README.md */,
 				C5525798308BA7F10058B183 /* CheckIn */,
 				C5525797308BA7F10058B183 /* Products */,
 			);
@@ -121,6 +124,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C5B168A730BF49CD003EA8BA /* README.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
