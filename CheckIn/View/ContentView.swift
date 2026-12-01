@@ -10,7 +10,8 @@ import SwiftUI
 import Foundation
 import AuthenticationServices
 extension Color {
-    static let grad = Color(red: 0.2, green: 0.1, blue: 0.5) // Replace with your RGB/hex values
+    static let grad = Color(red: 0.4, green: 0.2, blue: 0.9) 
+    static let accentColor = Color(red: 0.2, green: 0, blue: 0.7)
 }
 struct AppBackground: View {
     var body: some View {

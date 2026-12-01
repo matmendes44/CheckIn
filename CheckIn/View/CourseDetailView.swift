@@ -317,6 +317,8 @@ struct SubmitFeedbackSheet: View {
     
     var body: some View {
         NavigationStack {
+            ZStack{
+                Color.indigo.ignoresSafeArea()
             Form {
                 Section {
                     Picker("Category", selection: $category) {
@@ -333,6 +335,7 @@ struct SubmitFeedbackSheet: View {
                 } footer: {
                     Text("Your feedback is anonymous. Your professor and classmates can't see who wrote it.")
                 }
+                .scrollContentBackground(.hidden)
             }
             .navigationTitle("New Feedback")
             .toolbar {
@@ -354,7 +357,7 @@ struct SubmitFeedbackSheet: View {
         }
     }
 }
-
+}
 struct ReplySheet: View {
     @ObservedObject var model: CourseDetailViewModel
     let feedback: Feedback
@@ -369,12 +372,15 @@ struct ReplySheet: View {
     
     var body: some View {
         NavigationStack {
+            ZStack {
+                Color.indigo.ignoresSafeArea()
             Form {
                 Section("Feedback") { Text(feedback.comment) }
                 Section("Your reply") { TextEditor(text: $text).frame(minHeight: 100) }
                 if let error = model.errorMessage {
                     Text(error).foregroundStyle(.red)
                 }
+                .scrollContentBackground(.hidden)
             }
             .navigationTitle("Reply")
             .toolbar {
@@ -391,5 +397,5 @@ struct ReplySheet: View {
             .onAppear { model.errorMessage = nil }
         }
     }
-}
+}}
 
