@@ -1,0 +1,177 @@
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Phase 1: User authentication and roles
+
+    function signedIn() { return request.auth != null; }
+    function isProfessor() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'professor';
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+                    && request.resource.data.role in ['student', 'professor'];
+      allow update: if signedIn() && request.auth.uid == uid
+                    && request.resource.data.role == resource.data.role;
+    }
+
+    // Phase 2: Courses and student enrollment
+
+    match /courses/{courseId} {
+      // Only professors can create courses and must be listed as the course owner.
+      allow create: if signedIn() && isProfessor()
+                    && request.resource.data.professorID == request.auth.uid
+                    && existsAfter(/databases/$(database)/documents/joinCodes/$(request.resource.data.joinCode));
+
+      // Course access
+      allow get: if signedIn() && (resource.data.professorID == request.auth.uid
+                  || exists(/databases/$(database)/documents/courses/$(courseId)/members/$(request.auth.uid)));
+
+      // Professors can only query courses they created.
+      allow list: if signedIn() && resource.data.professorID == request.auth.uid;
+
+      match /members/{uid} {
+        // Students can only access their own membership.
+        // Professors can view memberships for their courses.
+        allow get: if signedIn() && (request.auth.uid == uid
+                    || get(/databases/$(database)/documents/courses/$(courseId)).data.professorID == request.auth.uid);
+
+        // Students can only enroll themselves using the course's join code.
+        allow create: if signedIn() && request.auth.uid == uid
+                      && !isProfessor()
+                      && request.resource.data.uid == uid
+                      && request.resource.data.joinCode == get(/databases/$(database)/documents/courses/$(courseId)).data.joinCode;
+      }
+
+      // Phase 4: Check-in functionality
+
+      match /checkIns/{checkInId} {
+        // Students and professors can view course check-ins.
+        allow read: if isCourseMember(courseId) || isCourseProfessor(courseId);
+
+        allow create: if isCourseProfessor(courseId)
+          && request.resource.data.keys().hasOnly(['id', 'courseID', 'createdAt'])
+          && request.resource.data.id == checkInId
+          && request.resource.data.courseID == courseId
+          && request.resource.data.createdAt is timestamp;
+
+        // Store a receipt for each response to prevent duplicate submissions.
+        match /receipts/{uid} {
+          allow get: if request.auth != null && request.auth.uid == uid;
+          allow create: if request.auth != null && request.auth.uid == uid
+            && isCourseMember(courseId)
+            && request.resource.data.keys().size() == 0;
+        }
+      }
+    }
+
+    match /{path=**}/members/{uid} {
+        allow list: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Phase 3: Feedback and moderation
+
+    function courseData(courseId) {
+      return get(/databases/$(database)/documents/courses/$(courseId)).data;
+    }
+    function isCourseProfessor(courseId) {
+      return request.auth != null && courseData(courseId).professorID == request.auth.uid;
+    }
+    function isCourseMember(courseId) {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/courses/$(courseId)/members/$(request.auth.uid));
+    }
+    function feedbackPath(feedbackId) {
+      return /databases/$(database)/documents/feedback/$(feedbackId);
+    }
+    function myUpvotePath(feedbackId) {
+      return /databases/$(database)/documents/feedback/$(feedbackId)/upvotes/$(request.auth.uid);
+    }
+
+    match /feedback/{feedbackId} {
+      // Only enrolled students and the course professor can read feedback.
+      allow read: if isCourseMember(resource.data.courseID)
+                  || isCourseProfessor(resource.data.courseID);
+
+      // Students can submit feedback without including identifying information.
+      allow create: if isCourseMember(request.resource.data.courseID)
+        && request.resource.data.keys().hasOnly(
+             ['id', 'courseID', 'category', 'comment', 'upvoteCount', 'status', 'professorReply', 'createdAt'])
+        && request.resource.data.id == feedbackId
+        && request.resource.data.category in
+             ['pace', 'clarity', 'volume', 'examples', 'materials', 'assignments']
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() > 0
+        && request.resource.data.comment.size() <= 500
+        && request.resource.data.upvoteCount == 0
+        && request.resource.data.status == 'open'
+        && request.resource.data.get('professorReply', null) == null
+        && request.resource.data.createdAt is timestamp;
+
+      allow update: if
+        // Professors can update the status and reply to feedback.
+        (isCourseProfessor(resource.data.courseID)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'professorReply'])
+          && request.resource.data.status in ['open', 'acknowledged', 'inProgress', 'done']
+          && (request.resource.data.get('professorReply', null) == null
+              || request.resource.data.professorReply is string))
+        ||
+        // Students can only modify the upvote count when adding or removing their own vote.
+        (isCourseMember(resource.data.courseID)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvoteCount'])
+          && ((request.resource.data.upvoteCount == resource.data.upvoteCount + 1
+                 && !exists(myUpvotePath(feedbackId)) && existsAfter(myUpvotePath(feedbackId)))
+              || (request.resource.data.upvoteCount == resource.data.upvoteCount - 1
+                 && exists(myUpvotePath(feedbackId)) && !existsAfter(myUpvotePath(feedbackId)))));
+
+      allow delete: if isCourseProfessor(resource.data.courseID);
+
+      // Each user can have one upvote per feedback post.
+      match /upvotes/{uid} {
+        allow get: if request.auth != null && request.auth.uid == uid;
+
+        allow create: if request.auth != null && request.auth.uid == uid
+          && isCourseMember(get(feedbackPath(feedbackId)).data.courseID)
+          && request.resource.data.keys().hasOnly(['uid'])
+          && request.resource.data.uid == uid
+          && getAfter(feedbackPath(feedbackId)).data.upvoteCount
+               == get(feedbackPath(feedbackId)).data.upvoteCount + 1;
+
+        allow delete: if request.auth != null && request.auth.uid == uid
+          && getAfter(feedbackPath(feedbackId)).data.upvoteCount
+               == get(feedbackPath(feedbackId)).data.upvoteCount - 1;
+      }
+    }
+
+    // Phase 4: Anonymous check-in ratings
+
+    match /checkInResponses/{responseId} {
+      // Only professors can access course ratings.
+      allow read: if isCourseProfessor(resource.data.courseID);
+
+      allow create: if request.auth != null
+        && isCourseMember(request.resource.data.courseID)
+        && request.resource.data.keys().hasOnly(['id', 'courseID', 'checkInID', 'rating', 'submittedAt'])
+        && request.resource.data.id == responseId
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.submittedAt is timestamp
+        // The check-in must exist.
+        && exists(/databases/$(database)/documents/courses/$(request.resource.data.courseID)/checkIns/$(request.resource.data.checkInID))
+        // A receipt must be created with the rating submission to prevent multiple responses.
+        && !exists(/databases/$(database)/documents/courses/$(request.resource.data.courseID)/checkIns/$(request.resource.data.checkInID)/receipts/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/courses/$(request.resource.data.courseID)/checkIns/$(request.resource.data.checkInID)/receipts/$(request.auth.uid));
+    }
+
+    // Join codes are readable individually but cannot be queried as a collection.
+    match /joinCodes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && isProfessor()
+                    && getAfter(/databases/$(database)/documents/courses/$(request.resource.data.courseId)).data.joinCode == code;
+    }
+  }
+}
+

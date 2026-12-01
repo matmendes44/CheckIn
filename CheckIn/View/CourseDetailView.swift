@@ -73,6 +73,15 @@ final class CourseDetailViewModel: ObservableObject {
         catch { errorMessage = error.localizedDescription }
     }
     
+    func deleteFeedback(_ id: String) async {
+        do {
+            try await feedbackService.delete(feedbackID: id)
+            feedback.removeAll { $0.id == id }   // drop it right away, no refetch needed
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+    
     func checkIn(rating: Int) async {
         guard let pending else { return }
         do {
@@ -99,6 +108,7 @@ final class CourseDetailViewModel: ObservableObject {
 
 struct CourseDetailView: View {
     @StateObject private var model: CourseDetailViewModel
+    @State private var deleteTarget: Feedback?
     let courseName: String
     let professorName: String
     
@@ -155,9 +165,17 @@ struct CourseDetailView: View {
                             onUpvote: { Task { await model.toggleUpvote(item.id) } },
                             onReply: { replyTarget = item },
                             onStatus: { status in Task { await model.setStatus(item.id, status) } })
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            if isProfessor {
+                                Button { deleteTarget = item } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                                .tint(.red)
+                            }
+                        }
                     }
                 } header: {
-                    Text("Comments").foregroundStyle(.white)
+                    Text("Feedback Posts").foregroundStyle(.white)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -209,6 +227,19 @@ struct CourseDetailView: View {
             } message: {
                 Text("Students will be asked to rate today's class the next time they open this course.")
             }
+        
+            .confirmationDialog("Delete this comment?",
+                                isPresented: Binding(get: { deleteTarget != nil },
+                                                     set: { if !$0 { deleteTarget = nil } }),
+                                titleVisibility: .visible,
+                                presenting: deleteTarget) { target in
+                Button("Delete", role: .destructive) {
+                    Task { await model.deleteFeedback(target.id) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("Students will no longer see it. This can't be undone.")
+            }
     }
 }
 
@@ -250,11 +281,17 @@ struct FeedbackRow: View {
                 Text("Anonymous student • " + feedback.createdAt.formatted(date: .abbreviated, time: .omitted))
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button(action: onUpvote) {
+                if isProfessor {
                     Label("\(feedback.upvoteCount)", systemImage: "arrow.up.circle")
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("\(feedback.upvoteCount) upvotes")
+                } else {
+                    Button(action: onUpvote) {
+                        Label("\(feedback.upvoteCount)", systemImage: "arrow.up.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Upvote, \(feedback.upvoteCount) so far")
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Upvote, \(feedback.upvoteCount) so far")
             }
             
             if let reply = feedback.professorReply, !reply.isEmpty {

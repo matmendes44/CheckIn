@@ -10,12 +10,18 @@ import SwiftUI
 import Foundation
 import AuthenticationServices
 extension Color {
-    static let grad = Color(red: 0.2, green: 0.1, blue: 0.5) // Replace with your RGB/hex values
+
+    static let brandPlum   = Color(red: 0.36, green: 0.13, blue: 0.43) 
+    static let brandPurple = Color(red: 0.30, green: 0.15, blue: 0.51)
+    static let brandBlue   = Color(red: 0.14, green: 0.30, blue: 0.62)
+    static let brandAccent = Color(red: 0.42, green: 0.24, blue: 0.68) 
+
 }
+
 struct AppBackground: View {
     var body: some View {
         LinearGradient(
-               colors: [.accentColor, .grad],
+               colors: [.brandPlum, .brandPurple, .brandBlue],
                startPoint: .topLeading,
                endPoint: .bottomTrailing
            )

@@ -59,7 +59,7 @@ final class FirebaseFeedbackService: FeedbackService {
         }
     }
 
-    // Professor-only. The rules reject anyone who isn't this course's professor.
+    // Professor only. The rules reject anyone who is not this course's professor.
 
     func reply(feedbackID: String, text: String) async throws {
         let text = try moderated(text)
